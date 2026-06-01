@@ -140,15 +140,39 @@ button:active { transform: translateY(1px); }
   padding: 14px 14px;
 }
 
-.voice-toggle {
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 18px;
+}
+.toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--muted);
   font-size: 14px;
-  margin-right: auto;
 }
-.voice-toggle input { transform: scale(1.2); accent-color: var(--accent); }
+.toggle input { transform: scale(1.2); accent-color: var(--accent); }
+
+.streak {
+  background: rgba(124, 217, 146, 0.08);
+  border: 1px solid rgba(124, 217, 146, 0.18);
+  color: var(--accent);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+
+.form-cue {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.35;
+  font-style: italic;
+  max-width: 28ch;
+  margin: 0 auto;
+}
 
 .exercise-card {
   background: var(--bg-2);

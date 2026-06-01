@@ -30,12 +30,19 @@
     <section id="startScreen" class="screen active">
       <h1>Loosen up.</h1>
       <p class="lede">Eight exercises, three rounds. About fifteen minutes.</p>
+      <div class="streak" id="streakLine">First time. Welcome.</div>
       <ul class="preview" id="previewList"></ul>
-      <div class="controls">
-        <label class="voice-toggle">
+      <div class="settings">
+        <label class="toggle">
           <input type="checkbox" id="voiceToggle" />
           <span>Voice control ("next" / "done")</span>
         </label>
+        <label class="toggle">
+          <input type="checkbox" id="autoAdvanceToggle" />
+          <span>Auto-advance after timed holds</span>
+        </label>
+      </div>
+      <div class="controls">
         <button id="startBtn" class="primary">Start</button>
       </div>
     </section>
@@ -45,6 +52,7 @@
         <div class="set-pill" id="setPill">Set 1 of 3</div>
         <h2 id="exerciseName">—</h2>
         <div id="exerciseDetail" class="detail">—</div>
+        <div id="exerciseForm" class="form-cue"></div>
         <div id="timer" class="timer hidden">
           <div class="timer-ring">
             <span id="timerText">30</span>
