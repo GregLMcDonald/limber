@@ -1,0 +1,219 @@
+:root {
+  --bg: #0f1115;
+  --bg-2: #171a21;
+  --fg: #f5f6f8;
+  --muted: #9aa3b2;
+  --accent: #7cd992;
+  --accent-2: #4fb56b;
+  --warn: #f0a050;
+  --danger: #e26060;
+  --radius: 14px;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.topbar {
+  padding: 14px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  font-size: 18px;
+}
+.progress {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 200ms ease;
+}
+.counters {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.counters .dot { opacity: 0.6; }
+
+.screen {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  padding: 24px 20px 28px;
+}
+.screen.active { display: flex; }
+
+h1 {
+  font-size: 36px;
+  line-height: 1.1;
+  margin: 12px 0 6px;
+}
+.lede {
+  color: var(--muted);
+  margin: 0 0 18px;
+  font-size: 17px;
+}
+
+.preview {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  display: grid;
+  gap: 8px;
+}
+.preview li {
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.preview li .name { font-weight: 500; }
+.preview li .reps { color: var(--muted); }
+
+.controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: auto;
+}
+.controls.bottom {
+  justify-content: space-between;
+  padding-top: 16px;
+}
+
+button {
+  font: inherit;
+  border: none;
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  cursor: pointer;
+  transition: transform 80ms ease, opacity 120ms;
+}
+button:active { transform: translateY(1px); }
+
+.primary {
+  background: var(--accent);
+  color: #082010;
+  font-weight: 700;
+  font-size: 17px;
+  flex: 1;
+}
+.primary.big {
+  padding: 22px 18px;
+  font-size: 20px;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.ghost {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid rgba(255,255,255,0.1);
+  padding: 14px 14px;
+}
+
+.voice-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  margin-right: auto;
+}
+.voice-toggle input { transform: scale(1.2); accent-color: var(--accent); }
+
+.exercise-card {
+  background: var(--bg-2);
+  border-radius: 22px;
+  padding: 24px 22px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 16px;
+  box-shadow: var(--shadow);
+}
+.set-pill {
+  align-self: center;
+  background: rgba(124, 217, 146, 0.12);
+  color: var(--accent);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+#exerciseName {
+  font-size: 44px;
+  line-height: 1.05;
+  margin: 0;
+  font-weight: 700;
+}
+.detail {
+  font-size: 22px;
+  color: var(--muted);
+}
+.next-up {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 14px;
+  padding-top: 18px;
+}
+
+.timer { display: flex; justify-content: center; }
+.timer.hidden { display: none; }
+.timer-ring {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 6px solid rgba(255,255,255,0.08);
+  display: grid;
+  place-items: center;
+  font-size: 44px;
+  font-weight: 700;
+  position: relative;
+}
+.timer-ring.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124,217,146,0.15);
+}
+
+.voice-status {
+  text-align: center;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 10px;
+}
+
+@media (min-width: 600px) {
+  #app { max-width: 520px; margin: 0 auto; }
+}

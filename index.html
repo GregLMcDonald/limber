@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Limber" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>Limber</title>
+</head>
+<body>
+  <main id="app">
+    <header class="topbar">
+      <div class="brand">Limber</div>
+      <div class="progress" aria-hidden="true">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="counters">
+        <span id="setLabel">Set —/—</span>
+        <span class="dot">·</span>
+        <span id="exerciseLabel">Exercise —/—</span>
+      </div>
+    </header>
+
+    <section id="startScreen" class="screen active">
+      <h1>Loosen up.</h1>
+      <p class="lede">Eight exercises, three rounds. About fifteen minutes.</p>
+      <ul class="preview" id="previewList"></ul>
+      <div class="controls">
+        <label class="voice-toggle">
+          <input type="checkbox" id="voiceToggle" />
+          <span>Voice control ("next" / "done")</span>
+        </label>
+        <button id="startBtn" class="primary">Start</button>
+      </div>
+    </section>
+
+    <section id="workoutScreen" class="screen">
+      <div class="exercise-card">
+        <div class="set-pill" id="setPill">Set 1 of 3</div>
+        <h2 id="exerciseName">—</h2>
+        <div id="exerciseDetail" class="detail">—</div>
+        <div id="timer" class="timer hidden">
+          <div class="timer-ring">
+            <span id="timerText">30</span>
+          </div>
+        </div>
+        <div id="nextUp" class="next-up">Next: —</div>
+      </div>
+      <div class="controls bottom">
+        <button id="prevBtn" class="ghost" aria-label="Previous">Back</button>
+        <button id="nextBtn" class="primary big" aria-label="Next">Next</button>
+        <button id="quitBtn" class="ghost" aria-label="Quit">Quit</button>
+      </div>
+      <div class="voice-status" id="voiceStatus" hidden>Listening… say "next"</div>
+    </section>
+
+    <section id="doneScreen" class="screen">
+      <h1>Done.</h1>
+      <p class="lede">Nice work. Your back will thank you.</p>
+      <button id="restartBtn" class="primary">Run it again</button>
+    </section>
+  </main>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
