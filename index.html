@@ -17,6 +17,7 @@
   <main id="app">
     <header class="topbar">
       <div class="brand">Limber</div>
+      <!-- Workout-only progress + counters; hidden on other screens via body class -->
       <div class="progress" aria-hidden="true">
         <div class="progress-fill" id="progressFill"></div>
       </div>
@@ -25,28 +26,59 @@
         <span class="dot">·</span>
         <span id="exerciseLabel">Exercise —/—</span>
       </div>
+      <!-- Home-only nav actions -->
+      <div class="topbar-actions">
+        <button id="logBtn" class="icon-btn" aria-label="Workout log" title="Workout log">🗒</button>
+        <button id="settingsBtn" class="icon-btn" aria-label="Settings" title="Settings">⚙</button>
+      </div>
     </header>
 
-    <section id="startScreen" class="screen active">
-      <h1>Loosen up.</h1>
-      <p class="lede">Eight exercises, three rounds. About fifteen minutes.</p>
+    <!-- ───────── HOME ───────── -->
+    <section id="homeScreen" class="screen active">
+      <h1>Routines.</h1>
       <div class="streak" id="streakLine">First time. Welcome.</div>
-      <ul class="preview" id="previewList"></ul>
-      <div class="settings">
-        <label class="toggle">
-          <input type="checkbox" id="voiceToggle" />
-          <span>Voice control ("next" / "done") <small>— mic stays on during reps; Android will show a privacy notification</small></span>
-        </label>
-        <label class="toggle">
-          <input type="checkbox" id="autoAdvanceToggle" />
-          <span>Auto-advance after timed holds</span>
-        </label>
-      </div>
+      <ul class="routine-list" id="routineList"></ul>
+      <p class="empty-note" id="routinesEmpty" hidden>No routines yet. Create one to get going.</p>
       <div class="controls">
-        <button id="startBtn" class="primary">Start</button>
+        <button id="newRoutineBtn" class="primary">New routine</button>
       </div>
     </section>
 
+    <!-- ───────── DETAIL ───────── -->
+    <section id="detailScreen" class="screen">
+      <button class="back-link" data-back="home" aria-label="Back to routines">‹ Routines</button>
+      <h1 id="detailName">—</h1>
+      <div class="detail-meta" id="detailMeta">—</div>
+      <ul class="preview" id="detailList"></ul>
+      <div class="controls bottom">
+        <button id="editRoutineBtn" class="ghost">Edit</button>
+        <button id="startBtn" class="primary big">Start</button>
+      </div>
+    </section>
+
+    <!-- ───────── EDITOR ───────── -->
+    <section id="editorScreen" class="screen">
+      <button class="back-link" data-back="detail" aria-label="Done editing">‹ Done</button>
+      <input id="editorName" class="editor-name" type="text" placeholder="Routine name" maxlength="40" />
+      <div class="editor-sets">
+        <span class="editor-sets-label">Sets</span>
+        <div class="stepper" id="setsStepper">
+          <button class="step-btn" data-step="dec" aria-label="Fewer sets">−</button>
+          <span class="step-val" id="setsVal">3</span>
+          <button class="step-btn" data-step="inc" aria-label="More sets">+</button>
+        </div>
+      </div>
+      <ul class="editor-list" id="editorList"></ul>
+      <p class="empty-note" id="exercisesEmpty" hidden>No exercises yet. Add one below.</p>
+      <div class="controls">
+        <button id="addExerciseBtn" class="primary">Add exercise</button>
+      </div>
+      <div class="controls">
+        <button id="deleteRoutineBtn" class="ghost danger">Delete routine</button>
+      </div>
+    </section>
+
+    <!-- ───────── WORKOUT ───────── -->
     <section id="workoutScreen" class="screen">
       <div class="exercise-card">
         <div class="set-pill" id="setPill">Set 1 of 3</div>
@@ -63,17 +95,132 @@
       <div class="controls bottom">
         <button id="prevBtn" class="ghost" aria-label="Previous">Back</button>
         <button id="nextBtn" class="primary big" aria-label="Next">Next</button>
-        <button id="quitBtn" class="ghost" aria-label="Quit">Quit</button>
+        <button id="pauseBtn" class="ghost" aria-label="Pause">Pause</button>
       </div>
       <div class="voice-status" id="voiceStatus" hidden>Listening… say "next"</div>
+
+      <!-- Pause overlay -->
+      <div id="pauseOverlay" class="pause-overlay" hidden>
+        <div class="pause-card">
+          <h2>Paused</h2>
+          <button id="resumeBtn" class="primary big">Resume</button>
+          <button id="endBtn" class="ghost danger">End workout</button>
+        </div>
+      </div>
     </section>
 
+    <!-- ───────── DONE ───────── -->
     <section id="doneScreen" class="screen">
       <h1>Done.</h1>
-      <p class="lede">Nice work. Your back will thank you.</p>
-      <button id="restartBtn" class="primary">Run it again</button>
+      <p class="lede">Nice work. You're the best!</p>
+      <div class="streak" id="doneStreak"></div>
+      <div class="controls">
+        <button id="againBtn" class="primary">Run it again</button>
+        <button id="homeBtn" class="ghost">Routines</button>
+      </div>
+    </section>
+
+    <!-- ───────── LOG ───────── -->
+    <section id="logScreen" class="screen">
+      <button class="back-link" data-back="home" aria-label="Back to routines">‹ Routines</button>
+      <h1>Log.</h1>
+      <ul class="log-list" id="logList"></ul>
+      <p class="empty-note" id="logEmpty" hidden>No workouts logged yet.</p>
+      <div class="controls">
+        <button id="clearLogBtn" class="ghost danger">Clear log</button>
+      </div>
     </section>
   </main>
+
+  <!-- ───────── SETTINGS BOTTOM SHEET ───────── -->
+  <div id="settingsModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h2 id="settingsTitle" class="modal-title">Settings</h2>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Close">✕</button>
+      </div>
+
+      <div class="set-field">
+        <span class="set-label">Rest between sets</span>
+        <div class="stepper" id="restStepper">
+          <button class="step-btn" data-step="dec" aria-label="Less rest">−</button>
+          <span class="step-val" id="restVal">30s</span>
+          <button class="step-btn" data-step="inc" aria-label="More rest">+</button>
+        </div>
+      </div>
+
+      <label class="toggle-row">
+        <span class="toggle-label">Voice control
+          <small>Say "next" / "back"; mic stays on during reps</small>
+        </span>
+        <span class="switch">
+          <input id="voiceToggle" type="checkbox" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <label class="toggle-row">
+        <span class="toggle-label">Auto-advance after timed holds</span>
+        <span class="switch">
+          <input id="autoAdvanceToggle" type="checkbox" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <div class="set-field">
+        <span class="set-label">Your data</span>
+        <div class="data-actions">
+          <button id="exportBtn" class="btn-soft" type="button">Export</button>
+          <button id="importBtn" class="btn-soft" type="button">Import</button>
+          <input id="importInput" type="file" accept="application/json,.json" hidden />
+        </div>
+        <p class="hint">Routines, log and settings as a JSON file. Import merges into what you have.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───────── EXERCISE BOTTOM SHEET ───────── -->
+  <div id="exerciseModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="exerciseTitle">
+      <div class="modal-head">
+        <h2 id="exerciseTitle" class="modal-title">Exercise</h2>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Close">✕</button>
+      </div>
+
+      <div class="set-field">
+        <label class="set-label" for="exName">Name</label>
+        <input id="exName" class="text-input" type="text" placeholder="e.g. Glute bridges" maxlength="40" />
+      </div>
+
+      <div class="set-field">
+        <span class="set-label">Measure</span>
+        <div class="segmented" id="measureSeg">
+          <button class="seg-btn" data-measure="reps" type="button">Reps</button>
+          <button class="seg-btn" data-measure="side" type="button">Per side</button>
+          <button class="seg-btn" data-measure="time" type="button">Time</button>
+        </div>
+        <div class="stepper" id="measureStepper">
+          <button class="step-btn" data-step="dec" aria-label="Decrease">−</button>
+          <span class="step-val" id="measureVal">12</span>
+          <button class="step-btn" data-step="inc" aria-label="Increase">+</button>
+        </div>
+      </div>
+
+      <div class="set-field">
+        <label class="set-label" for="exForm">Form cue</label>
+        <input id="exForm" class="text-input" type="text" placeholder="One-line cue to ensure proper form" maxlength="80" />
+      </div>
+
+      <div class="modal-actions">
+        <button id="exDeleteBtn" class="ghost danger" type="button">Delete</button>
+        <button id="exDoneBtn" class="primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" hidden></div>
+
   <script src="app.js" type="module"></script>
 </body>
 </html>

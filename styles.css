@@ -35,7 +35,16 @@ body {
   flex-direction: column;
   gap: 8px;
   border-bottom: 1px solid rgba(255,255,255,0.05);
+  position: relative;
 }
+.topbar-actions {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  display: none;
+  gap: 6px;
+}
+body[data-screen="home"] .topbar-actions { display: flex; }
 .brand {
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -242,3 +251,365 @@ button:active { transform: translateY(1px); }
 @media (min-width: 600px) {
   #app { max-width: 520px; margin: 0 auto; }
 }
+
+/* ───────── icon buttons / back link / empty notes ───────── */
+.icon-btn {
+  background: transparent;
+  border: none;
+  color: var(--fg);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.icon-btn:active { background: rgba(255,255,255,0.08); }
+
+.back-link {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 15px;
+  padding: 4px 0;
+  margin-bottom: 6px;
+}
+
+.empty-note {
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+  padding: 24px 0;
+}
+
+.danger { color: var(--danger) !important; }
+
+/* ───────── home: routine list ───────── */
+.routine-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 10px;
+}
+.routine-card {
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  border: 1px solid transparent;
+}
+.routine-card:active { transform: translateY(1px); border-color: rgba(124,217,146,0.25); }
+.routine-name { font-weight: 600; font-size: 18px; }
+.routine-sub { color: var(--muted); font-size: 13px; }
+
+/* ───────── detail ───────── */
+.detail-meta {
+  color: var(--muted);
+  font-size: 15px;
+  margin: 0 0 18px;
+}
+
+/* ───────── editor ───────── */
+.editor-name {
+  font: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px dashed rgba(124,217,146,0.3);
+  padding: 4px 2px 6px;
+  margin: 4px 0 16px;
+  width: 100%;
+}
+.editor-name:focus { outline: none; border-bottom-color: var(--accent); }
+
+.editor-sets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+.editor-sets-label { font-weight: 600; }
+
+.editor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  gap: 8px;
+}
+.ex-card {
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 8px 8px 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ex-info {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--fg);
+  text-align: left;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ex-name { font-weight: 600; font-size: 16px; }
+.ex-measure { color: var(--muted); font-size: 13px; }
+.ex-ctrls { display: flex; gap: 4px; flex-shrink: 0; }
+
+/* ───────── mini buttons (reorder / delete) ───────── */
+.mini-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  color: var(--accent);
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.mini-btn:disabled { opacity: 0.3; }
+.mini-btn.danger { color: var(--danger); }
+
+/* ───────── stepper ───────── */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.step-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255,255,255,0.07);
+  color: var(--fg);
+  font-size: 22px;
+  line-height: 1;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.step-btn:active { background: rgba(255,255,255,0.14); }
+.step-val {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+/* ───────── segmented control ───────── */
+.segmented {
+  display: flex;
+  gap: 4px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 12px;
+}
+.seg-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 10px 6px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.seg-btn.active { background: var(--accent); color: #082010; }
+
+/* ───────── bottom-sheet modals (adapted from allure) ───────── */
+[hidden] { display: none !important; }
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+  animation: fade-in 160ms ease;
+}
+.modal-card {
+  background: var(--bg-2);
+  width: 100%;
+  max-width: 520px;
+  border-radius: 22px 22px 0 0;
+  padding: 16px 20px calc(env(safe-area-inset-bottom) + 22px);
+  max-height: 88dvh;
+  overflow-y: auto;
+  box-shadow: 0 -10px 40px rgba(0,0,0,0.5);
+  animation: slide-up 240ms ease;
+}
+@keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.modal-title { font-size: 20px; margin: 0; }
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.modal-actions .primary { flex: 1; }
+
+/* ───────── form fields inside sheets ───────── */
+.set-field { margin: 14px 0; }
+.set-label {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.set-field .stepper { width: 100%; justify-content: space-between; }
+.text-input {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.text-input:focus { outline: none; border-color: var(--accent); }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+.data-actions { display: flex; gap: 10px; }
+.btn-soft {
+  flex: 1;
+  background: rgba(255,255,255,0.08);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* ───────── toggle row + switch (adapted from allure) ───────── */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+.toggle-label { font-size: 15px; }
+.toggle-label small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.switch { position: relative; width: 52px; height: 30px; flex-shrink: 0; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch-track {
+  display: block;
+  width: 52px;
+  height: 30px;
+  background: rgba(255,255,255,0.15);
+  border-radius: 999px;
+  transition: background 180ms ease;
+  position: relative;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 180ms ease;
+}
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track::after { transform: translateX(22px); }
+
+/* ───────── pause overlay ───────── */
+.pause-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15,17,21,0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+}
+.pause-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(80%, 320px);
+  text-align: center;
+}
+.pause-card h2 { font-size: 32px; margin: 0 0 10px; }
+.pause-card .primary { width: 100%; }
+
+/* ───────── log ───────── */
+.log-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 8px;
+}
+.log-item {
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.log-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.log-name { font-weight: 600; }
+.log-date { color: var(--muted); font-size: 13px; }
+.log-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.log-dur { font-variant-numeric: tabular-nums; font-size: 15px; }
+.log-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.log-badge.ok { background: rgba(124,217,146,0.15); color: var(--accent); }
+.log-badge.partial { background: rgba(240,160,80,0.15); color: var(--warn); }
+
+/* ───────── toast ───────── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  transform: translateX(-50%) translateY(10px);
+  background: var(--bg-2);
+  color: var(--fg);
+  padding: 12px 18px;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  border: 1px solid rgba(255,255,255,0.1);
+  font-size: 14px;
+  z-index: 60;
+  opacity: 0;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Progress + counters belong to the workout screen only. Placed last so these
+   win over the base `.progress`/`.counters` display rules above. */
+.progress, .counters { display: none; }
+body[data-screen="workout"] .progress  { display: block; }
+body[data-screen="workout"] .counters  { display: flex; }
