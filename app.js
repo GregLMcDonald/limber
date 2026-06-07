@@ -105,6 +105,7 @@ function renderExercise() {
 
   updateProgress();
   speak(ex.cue);
+  manageRecognition();
 }
 
 function renderRest() {
@@ -119,6 +120,19 @@ function renderRest() {
   startTimer(REST_SECONDS, /*onZero=*/() => { chime(); advance(); });
   updateProgress();
   speak(`Rest. ${REST_SECONDS} seconds.`);
+  manageRecognition();
+}
+
+// Turn mic on only when voice control is actually useful — i.e. exercises that
+// don't auto-advance. Rest and timed holds (with auto-advance) advance on their own.
+function manageRecognition() {
+  if (!state.voice) return;
+  const ex = SEQUENCE[state.exIdx];
+  const screenAutoAdvances =
+    state.phase === "rest" ||
+    (state.phase === "exercise" && ex.hold && state.autoAdvance);
+  if (screenAutoAdvances) stopRecognition();
+  else if (!state.recognition) startRecognition();
 }
 
 function peekNext() {
@@ -172,9 +186,8 @@ function startWorkout() {
   state.setIdx = 0;
   state.exIdx  = 0;
   state.phase  = "exercise";
-  if (state.voice) startRecognition();
   show("workout");
-  renderExercise();
+  renderExercise();   // manageRecognition() inside will start the mic if voice is on
 }
 
 function finish() {

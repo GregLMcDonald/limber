@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/greg/Stuff/vibed/allure/**)"
+    ]
+  }
+}
