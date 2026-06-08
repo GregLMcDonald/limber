@@ -515,8 +515,17 @@ function renderLog() {
         el("span", { class: "log-dur", text: formatClock(e.durationSeconds) }),
         el("span", { class: "log-badge " + (e.completed ? "ok" : "partial"), text: e.completed ? "Completed" : "Ended early" }),
       ]),
+      miniBtn("✕", "Delete entry", false, () => deleteLogEntry(e.id), true),
     ]));
   });
+}
+function deleteLogEntry(id) {
+  const entry = state.log.find((e) => e.id === id);
+  if (!entry) return;
+  if (!window.confirm(`Delete this ${entry.routineName} entry from ${formatLogDate(entry.dateISO)}?`)) return;
+  state.log = state.log.filter((e) => e.id !== id);
+  saveState();
+  renderLog();
 }
 function formatLogDate(iso) {
   const d = new Date(iso + "T00:00:00");
@@ -536,6 +545,7 @@ const run = {
   exIdx: 0,
   phase: "exercise", // "exercise" | "rest"
   paused: false,
+  finished: false,
   startedAt: 0,
   voice: false,
   autoAdvance: true,
@@ -556,6 +566,7 @@ function startWorkout(id) {
   run.exIdx = 0;
   run.phase = "exercise";
   run.paused = false;
+  run.finished = false;
   run.startedAt = Date.now();
   run.voice = state.settings.voice;
   run.autoAdvance = state.settings.autoAdvance;
@@ -678,10 +689,14 @@ function back() {
 }
 
 function finish() {
+  if (run.finished) return; // guard against re-entry (e.g. a stray advance) double-logging
+  run.finished = true;
   stopTimer();
   stopRecognition();
   recordWorkout(true);
-  speak("Done. Nice work.");
+  // Avoid voice-command trigger words here ("done"/"finished") — if the mic were
+  // ever still live it could otherwise hear our own cue and re-trigger advance.
+  speak("Nice work. Workout complete.");
   $("progressFill").style.width = "100%";
   $("doneStreak").textContent = streakText();
   show("done");
@@ -808,7 +823,14 @@ function startRecognition() {
   try { rec.start(); run.recognition = rec; $("voiceStatus").hidden = false; } catch (_) {}
 }
 function stopRecognition() {
-  if (run.recognition) { try { run.recognition.stop(); } catch (_) {} run.recognition = null; }
+  if (run.recognition) {
+    const rec = run.recognition;
+    run.recognition = null;
+    // Drop onend first so stopping can't trigger the auto-restart below — otherwise
+    // the mic comes back up and can hear our own "Done. Nice work." TTS as "done".
+    rec.onend = null;
+    try { rec.stop(); } catch (_) {}
+  }
   $("voiceStatus").hidden = true;
 }
 

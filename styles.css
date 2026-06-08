@@ -267,6 +267,7 @@ button:active { transform: translateY(1px); }
   padding: 0;
 }
 .icon-btn:active { background: rgba(255,255,255,0.08); }
+.icon-btn .icon { width: 22px; height: 22px; fill: currentColor; display: block; }
 
 .back-link {
   align-self: flex-start;
@@ -583,7 +584,8 @@ button:active { transform: translateY(1px); }
 .log-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .log-name { font-weight: 600; }
 .log-date { color: var(--muted); font-size: 13px; }
-.log-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.log-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.log-item .mini-btn { flex-shrink: 0; }
 .log-dur { font-variant-numeric: tabular-nums; font-size: 15px; }
 .log-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
 .log-badge.ok { background: rgba(124,217,146,0.15); color: var(--accent); }
