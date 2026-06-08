@@ -3,6 +3,20 @@
 
 const STORAGE_KEY = "limber.state.v1";
 
+// ───────── Google Drive sync config (Beta) ─────────
+// The OAuth client id is PUBLIC, not a secret — but rather than commit one, the
+// user pastes their own in Settings and it's kept on this device only (localStorage).
+// Empty/unset → the Drive UI shows "Not set up" and the rest of the app is unaffected.
+// See README → "Google Drive sync setup" for how to create a client id.
+const CLIENT_ID_KEY = "limber.clientId";
+function getClientId() {
+  try { return (localStorage.getItem(CLIENT_ID_KEY) || "").trim(); } catch (_) { return ""; }
+}
+// Non-sensitive scope: only files this app creates. No appDataFolder, no broad Drive access.
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_FILE_NAME = "limber-backup.json";
+const DRIVE_META_KEY = "limber.drive.v1"; // { fileId, lastSynced, autoConnect } — never the token
+
 const $ = (id) => document.getElementById(id);
 
 // ───────── tiny DOM helper ─────────
@@ -55,6 +69,7 @@ let currentRoutineId = null; // routine being viewed/edited
 
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  scheduleDriveBackup(); // best-effort; no-op unless connected & online
 }
 
 function defaultSettings() {
@@ -438,6 +453,8 @@ function openSettings() {
   $("restVal").textContent = `${state.settings.restSeconds}s`;
   $("voiceToggle").checked = state.settings.voice;
   $("autoAdvanceToggle").checked = state.settings.autoAdvance;
+  $("driveClientId").value = getClientId();
+  updateDriveUI();
   openModal($("settingsModal"));
 }
 function stepRest(delta) {
@@ -462,9 +479,20 @@ function showToast(msg) {
 }
 
 // ───────── export / import ─────────
+// Single serialization shape, shared by file export and Drive backup. The
+// lastModified stamp lets Drive sync decide which side is newer.
+function backupPayload() {
+  return {
+    app: "limber",
+    version: 1,
+    lastModified: new Date().toISOString(),
+    routines: state.routines,
+    log: state.log,
+    settings: state.settings,
+  };
+}
 function exportData() {
-  const payload = { app: "limber", version: 1, routines: state.routines, log: state.log, settings: state.settings };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(backupPayload(), null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = el("a", { href: url, download: `limber-${todayISO()}.json` });
   document.body.appendChild(a);
@@ -496,6 +524,327 @@ function importData(file) {
     }
   };
   reader.readAsText(file);
+}
+
+// Replace local state wholesale with a backup (file or Drive). Unlike importData's
+// merge, restore is a "make this device match the backup" operation — required for
+// a clean round-trip. Reuses the same validateState coercion path.
+function restoreFromBackup(data) {
+  const incoming = validateState({
+    routines: data && data.routines,
+    log: data && data.log,
+    settings: (data && data.settings) || state.settings,
+  });
+  state = incoming;
+  currentRoutineId = null;
+  saveState();
+  renderHome();
+}
+
+// ═════════ GOOGLE DRIVE SYNC ═════════
+// Single writer, last-write-wins. Token lives in memory only; only a public
+// client id, the backup fileId, and a lastSynced stamp ever touch localStorage.
+const drive = {
+  tokenClient: null,
+  tokenClientId: null, // the client id the current tokenClient was built with
+  accessToken: null, // in-memory only — never persisted
+  connected: false,
+  autoConnect: false,
+  fileId: null,
+  lastSynced: null,
+  syncing: false,
+  pushTimer: null,
+};
+
+function isDriveConfigured() {
+  return getClientId().includes("apps.googleusercontent.com");
+}
+
+function loadDriveMeta() {
+  try {
+    const raw = localStorage.getItem(DRIVE_META_KEY);
+    if (!raw) return;
+    const m = JSON.parse(raw);
+    drive.fileId = typeof m.fileId === "string" ? m.fileId : null;
+    drive.lastSynced = typeof m.lastSynced === "string" ? m.lastSynced : null;
+    drive.autoConnect = !!m.autoConnect;
+  } catch (_) {}
+}
+function saveDriveMeta() {
+  try {
+    localStorage.setItem(DRIVE_META_KEY, JSON.stringify({
+      fileId: drive.fileId,
+      lastSynced: drive.lastSynced,
+      autoConnect: drive.connected, // re-attempt silent reconnect next load if connected now
+    }));
+  } catch (_) {}
+}
+
+// Lazily build the GIS token client (script loads async/defer). Rebuilds if the
+// user pastes a different client id.
+function ensureTokenClient() {
+  const id = getClientId();
+  if (!isDriveConfigured()) return null;
+  if (drive.tokenClient && drive.tokenClientId === id) return drive.tokenClient;
+  if (!(window.google && google.accounts && google.accounts.oauth2)) return null;
+  drive.tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: id,
+    scope: DRIVE_SCOPE,
+    callback: () => {}, // set per-request in getToken()
+  });
+  drive.tokenClientId = id;
+  return drive.tokenClient;
+}
+
+// Request an access token. prompt "" = silent (uses existing grant); "consent"
+// forces the dialog. Rejects with Error("auth") on any failure.
+function getToken(prompt) {
+  return new Promise((resolve, reject) => {
+    const client = ensureTokenClient();
+    if (!client) { reject(new Error("auth")); return; }
+    client.callback = (resp) => {
+      if (resp && resp.access_token) { drive.accessToken = resp.access_token; resolve(resp.access_token); }
+      else reject(new Error("auth"));
+    };
+    client.error_callback = () => reject(new Error("auth"));
+    try { client.requestAccessToken({ prompt: prompt || "" }); }
+    catch (_) { reject(new Error("auth")); }
+  });
+}
+
+// fetch() with Authorization. On 401, silently re-request the token once and retry.
+async function driveFetch(url, options, retried) {
+  if (!drive.accessToken) await getToken("");
+  const opts = Object.assign({}, options);
+  opts.headers = Object.assign({}, options && options.headers, { Authorization: "Bearer " + drive.accessToken });
+  const res = await fetch(url, opts);
+  if (res.status === 401) {
+    if (retried) throw new Error("auth");
+    drive.accessToken = null;
+    await getToken(""); // silent re-request, prompt: ''
+    return driveFetch(url, options, true);
+  }
+  return res;
+}
+
+// drive.file only ever lists files this app created, so this is auto-scoped to us.
+async function resolveFileId() {
+  if (drive.fileId) return drive.fileId;
+  const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and trashed=false`);
+  const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id)`);
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (data.files && data.files.length) {
+    drive.fileId = data.files[0].id;
+    saveDriveMeta();
+    return drive.fileId;
+  }
+  return null;
+}
+
+async function createBackupFile(jsonStr) {
+  const boundary = "limber" + Date.now().toString(36);
+  const metadata = { name: DRIVE_FILE_NAME, mimeType: "application/json" };
+  const body =
+    `--${boundary}\r\n` +
+    "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
+    JSON.stringify(metadata) + `\r\n` +
+    `--${boundary}\r\n` +
+    "Content-Type: application/json\r\n\r\n" +
+    jsonStr + `\r\n` +
+    `--${boundary}--`;
+  const res = await driveFetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+    { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body }
+  );
+  if (!res.ok) throw new Error("create-failed");
+  const data = await res.json();
+  drive.fileId = data.id;
+  saveDriveMeta();
+}
+
+async function updateBackupFile(fileId, jsonStr) {
+  const res = await driveFetch(
+    `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: jsonStr }
+  );
+  if (res.status === 404) { drive.fileId = null; saveDriveMeta(); throw new Error("not-found"); }
+  if (!res.ok) throw new Error("update-failed");
+}
+
+async function fetchRemoteBackup() {
+  const fileId = await resolveFileId();
+  if (!fileId) return null;
+  const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+  if (res.status === 404) { drive.fileId = null; saveDriveMeta(); return null; }
+  if (!res.ok) return null;
+  try { return await res.json(); } catch (_) { return null; }
+}
+
+// Push local state up. Best-effort: returns true on success, never throws into the UI.
+async function pushBackup() {
+  if (!drive.connected || drive.syncing || !navigator.onLine) return false;
+  drive.syncing = true;
+  updateDriveUI();
+  try {
+    const jsonStr = JSON.stringify(backupPayload());
+    const fileId = await resolveFileId();
+    if (fileId) {
+      try { await updateBackupFile(fileId, jsonStr); }
+      catch (e) { if (e.message === "not-found") await createBackupFile(jsonStr); else throw e; }
+    } else {
+      await createBackupFile(jsonStr);
+    }
+    drive.lastSynced = new Date().toISOString();
+    saveDriveMeta();
+    return true;
+  } catch (e) {
+    if (e && e.message === "auth") markReconnect();
+    return false;
+  } finally {
+    drive.syncing = false;
+    updateDriveUI();
+  }
+}
+
+// Remote is "newer" than us when it changed after our last successful sync. If we
+// never synced locally but a remote backup exists, treat it as newer (another device).
+function isRemoteNewer(remoteISO) {
+  if (!remoteISO) return false;
+  if (!drive.lastSynced) return true;
+  return remoteISO > drive.lastSynced;
+}
+
+function markReconnect() {
+  drive.connected = false;
+  drive.accessToken = null;
+  saveDriveMeta();
+  updateDriveUI();
+}
+
+// Connect via a user-gesture popup, then reconcile local vs remote.
+function connectDrive() {
+  if (!isDriveConfigured()) { showToast("Drive isn't set up — see README"); return; }
+  if (!ensureTokenClient()) { showToast("Google sign-in still loading — try again"); return; }
+  drive.syncing = true;
+  updateDriveUI();
+  getToken("").then(async () => {
+    drive.connected = true;
+    drive.syncing = false; // release so syncOnConnect's pushBackup isn't blocked by the guard
+    saveDriveMeta();
+    await syncOnConnect();
+  }).catch(() => {
+    drive.connected = false;
+    showToast("Couldn't connect to Drive");
+  }).finally(() => {
+    drive.syncing = false;
+    updateDriveUI();
+  });
+}
+
+// On connect: if the remote backup is newer, offer to restore; otherwise push up.
+async function syncOnConnect() {
+  try {
+    const remote = await fetchRemoteBackup();
+    if (remote && isRemoteNewer(remote.lastModified)) {
+      drive.syncing = false; updateDriveUI();
+      if (window.confirm(`Drive has a newer backup (${formatSyncTime(remote.lastModified)}). Restore it? This replaces your local routines, log and settings.`)) {
+        restoreFromBackup(remote);
+        drive.lastSynced = new Date().toISOString();
+        saveDriveMeta();
+        showToast("Restored from Drive");
+        return;
+      }
+    }
+    if (await pushBackup()) showToast("Backed up to Drive");
+  } catch (e) {
+    if (e && e.message === "auth") markReconnect();
+  }
+}
+
+function disconnectDrive() {
+  drive.connected = false;
+  drive.accessToken = null;
+  if (drive.pushTimer) { clearTimeout(drive.pushTimer); drive.pushTimer = null; }
+  saveDriveMeta(); // keeps fileId so a later reconnect reuses the same backup
+  updateDriveUI();
+  showToast("Disconnected from Drive");
+}
+
+async function manualBackup() {
+  if (!drive.connected) return;
+  if (!navigator.onLine) { showToast("Offline — will back up when you're back online"); return; }
+  showToast(await pushBackup() ? "Backed up to Drive" : "Backup failed");
+}
+
+async function manualRestore() {
+  if (!drive.connected) return;
+  if (!navigator.onLine) { showToast("Offline — can't reach Drive"); return; }
+  drive.syncing = true; updateDriveUI();
+  try {
+    const remote = await fetchRemoteBackup();
+    if (!remote) { showToast("No backup found on Drive"); return; }
+    if (window.confirm("Restore from Drive? This replaces your local routines, log and settings.")) {
+      restoreFromBackup(remote);
+      drive.lastSynced = new Date().toISOString();
+      saveDriveMeta();
+      showToast("Restored from Drive");
+    }
+  } catch (e) {
+    if (e && e.message === "auth") markReconnect();
+    else showToast("Couldn't restore from Drive");
+  } finally {
+    drive.syncing = false; updateDriveUI();
+  }
+}
+
+// Debounced auto-backup, fired from saveState(). Best-effort, only when connected & online.
+function scheduleDriveBackup() {
+  if (!drive.connected || !navigator.onLine) return;
+  if (drive.pushTimer) clearTimeout(drive.pushTimer);
+  drive.pushTimer = setTimeout(() => { drive.pushTimer = null; pushBackup(); }, 4000);
+}
+
+// On load, if we were connected before, try to re-establish the token silently.
+function maybeAutoConnect() {
+  if (!drive.autoConnect || !isDriveConfigured()) return;
+  if (!ensureTokenClient()) return;
+  getToken("").then(() => { drive.connected = true; updateDriveUI(); }).catch(() => {});
+}
+
+function formatSyncTime(iso) {
+  try {
+    return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  } catch (_) { return iso; }
+}
+
+function updateDriveUI() {
+  const dot = $("driveDot");
+  if (!dot) return;
+  const txt = $("driveStatusText");
+  const disc = $("driveDisconnected"), conn = $("driveConnected");
+  const discBtn = $("driveDisconnectBtn"), hint = $("driveSyncedHint");
+  dot.className = "drive-dot";
+  if (!isDriveConfigured()) {
+    txt.textContent = "Not set up";
+    disc.hidden = false; conn.hidden = true; discBtn.hidden = true;
+    $("driveConnectBtn").disabled = true;
+    hint.hidden = true; // the static "paste your client ID" note above already explains
+    return;
+  }
+  $("driveConnectBtn").disabled = false;
+  if (drive.connected) {
+    dot.classList.add(drive.syncing ? "syncing" : "connected");
+    txt.textContent = drive.syncing ? "Syncing…" : "Connected";
+    disc.hidden = true; conn.hidden = false; discBtn.hidden = false;
+    hint.hidden = !drive.lastSynced;
+    if (drive.lastSynced) hint.textContent = "Last synced " + formatSyncTime(drive.lastSynced);
+  } else {
+    dot.classList.add(drive.syncing ? "syncing" : "");
+    txt.textContent = drive.syncing ? "Connecting…" : "Not connected";
+    disc.hidden = false; conn.hidden = true; discBtn.hidden = true;
+    hint.hidden = true;
+  }
 }
 
 // ───────── LOG ─────────
@@ -910,6 +1259,23 @@ $("importInput").addEventListener("change", (e) => {
   if (file) importData(file);
   e.target.value = "";
 });
+// Persist the pasted client id on this device only. Changing it drops any live
+// connection/token so the next connect uses the new id.
+$("driveClientId").addEventListener("change", () => {
+  const id = $("driveClientId").value.trim();
+  try { id ? localStorage.setItem(CLIENT_ID_KEY, id) : localStorage.removeItem(CLIENT_ID_KEY); } catch (_) {}
+  drive.tokenClient = null;
+  drive.tokenClientId = null;
+  drive.accessToken = null;
+  if (drive.connected) { drive.connected = false; saveDriveMeta(); }
+  updateDriveUI();
+});
+$("driveConnectBtn").addEventListener("click", connectDrive);
+$("driveDisconnectBtn").addEventListener("click", disconnectDrive);
+$("driveBackupBtn").addEventListener("click", manualBackup);
+$("driveRestoreBtn").addEventListener("click", manualRestore);
+// Flush a pending backup as soon as we're back online.
+window.addEventListener("online", () => { if (drive.connected) scheduleDriveBackup(); });
 
 // Modals: close button + backdrop click
 document.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -950,10 +1316,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ───────── initial render ─────────
+loadDriveMeta(); // before saveState() so the debounced backup sees prior connection state
 // Persist immediately so the seeded/normalised shape always exists in storage
 // (otherwise the seed only lives in memory until the first edit).
 saveState();
 showHome();
+
+// GIS loads async/defer — try a silent reconnect once it's ready, then again on load.
+if (drive.autoConnect) {
+  if (window.google && google.accounts) maybeAutoConnect();
+  else window.addEventListener("load", () => setTimeout(maybeAutoConnect, 300));
+}
 
 // ───────── service worker ─────────
 if ("serviceWorker" in navigator) {

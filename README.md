@@ -29,7 +29,43 @@ The app is installable (Add to Home Screen) and works offline.
 2. **Settings → Pages → Source: Deploy from a branch → `main` / root.**
 3. Visit `https://<your-user>.github.io/<repo-name>/`.
 
-That's it — no build step.
+That's it — no build step. The Google client id isn't committed; you paste it
+into the app once per device (see below), so there's nothing to inject at deploy.
+
+## Google Drive sync setup (Beta)
+
+Limber can back up your routines, log and settings to a single file
+(`limber-backup.json`) in your own Google Drive, and restore from it on another
+device. It's an opt-in **Beta** feature (flask badge in Settings) and stays off
+until you paste in an OAuth client id. Creating that id **can't be automated** —
+it's a one-time setup in the
+[Google Cloud Console](https://console.cloud.google.com/):
+
+1. Create (or pick) a project.
+2. **APIs & Services → Library →** enable the **Google Drive API**.
+3. **APIs & Services → OAuth consent screen →** configure it (External is fine),
+   and add yourself as a Test user while it's in testing.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID →**
+   Application type **Web application**.
+5. Under **Authorized JavaScript origins**, add the exact origin the app is
+   served from — e.g. `https://<your-user>.github.io` for GitHub Pages, and
+   `http://localhost:8000` for local testing. (Origins only — no path.)
+6. Copy the generated **Client ID** (it looks like
+   `1234-abcd.apps.googleusercontent.com`), then open
+   **Settings → Google Drive sync** in the app and paste it into the client-ID
+   field. It's saved to that device's `localStorage` only — never committed,
+   never uploaded — so each device/browser you want to sync needs it pasted once.
+
+That's the only credential involved, and it's **public by design** — there is no
+client secret, no refresh token, and nothing else to keep private. The real
+protection is the narrow `drive.file` scope (the app sees only files it creates)
+plus the Authorized-JavaScript-origins allowlist. Access tokens are held in
+memory and never written to storage.
+
+Once the id is pasted, tap **Connect Google Drive**. After connecting, edits
+auto-back-up a few seconds later, and you can also **Backup now** or **Restore
+from Drive** manually. With no id entered, the Settings section shows "Not set
+up" and the rest of the app behaves exactly as before.
 
 ## Running locally
 

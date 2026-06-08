@@ -508,6 +508,53 @@ button:active { transform: translateY(1px); }
   color: var(--fg);
   font-weight: 600;
 }
+.btn-soft:disabled { opacity: 0.45; }
+
+/* ───────── Drive sync status ───────── */
+.beta-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(124, 217, 146, 0.14);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.beta-flask { width: 11px; height: 11px; fill: currentColor; }
+.drive-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--fg);
+  margin: 12px 0 10px;
+}
+.drive-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+.drive-dot.connected { background: var(--accent); }
+.drive-dot.syncing   { background: #e2c160; }
+.drive-dot.error     { background: var(--danger); }
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  padding: 10px 0 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
 
 /* ───────── toggle row + switch (adapted from allure) ───────── */
 .toggle-row {

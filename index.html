@@ -12,6 +12,8 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
   <title>Limber</title>
+  <!-- Google Identity Services — powers optional Drive backup/sync. No npm/bundler. -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <main id="app">
@@ -179,6 +181,31 @@
           <input id="importInput" type="file" accept="application/json,.json" hidden />
         </div>
         <p class="hint">Routines, log and settings as a JSON file. Import merges into what you have.</p>
+      </div>
+
+      <div class="set-field">
+        <span class="set-label">
+          Google Drive sync
+          <span class="beta-tag">
+            <svg class="beta-flask" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v2h1v4.8l-5.7 9.6A1.6 1.6 0 0 0 5.7 21h12.6a1.6 1.6 0 0 0 1.4-2.6L14 8.8V4h1V2H9zm3 9.5 2.6 4.5H9.4L12 11.5z"/></svg>
+            Beta
+          </span>
+        </span>
+        <input id="driveClientId" class="text-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="OAuth client ID (…apps.googleusercontent.com)" />
+        <p class="hint">Paste your own Google OAuth client ID — kept on this device only, never uploaded. See the README to create one.</p>
+        <div class="drive-status">
+          <span class="drive-dot" id="driveDot" aria-hidden="true"></span>
+          <span id="driveStatusText">Not connected</span>
+        </div>
+        <div class="data-actions" id="driveDisconnected">
+          <button id="driveConnectBtn" class="btn-soft" type="button">Connect Google Drive</button>
+        </div>
+        <div class="data-actions" id="driveConnected" hidden>
+          <button id="driveBackupBtn" class="btn-soft" type="button">Backup now</button>
+          <button id="driveRestoreBtn" class="btn-soft" type="button">Restore from Drive</button>
+        </div>
+        <p class="hint" id="driveSyncedHint" hidden></p>
+        <button id="driveDisconnectBtn" class="link-btn" type="button" hidden>Disconnect</button>
       </div>
     </div>
   </div>
