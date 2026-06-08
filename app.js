@@ -456,9 +456,16 @@ function openSettings() {
   $("restVal").textContent = `${state.settings.restSeconds}s`;
   $("voiceToggle").checked = state.settings.voice;
   $("autoAdvanceToggle").checked = state.settings.autoAdvance;
-  $("driveClientId").value = getClientId();
-  updateDriveUI();
+  // Open the sheet first, then set up the Drive section in isolation — a Drive/GIS
+  // hiccup must never be able to stop the rest of Settings from opening.
   openModal($("settingsModal"));
+  try {
+    $("driveClientId").value = getClientId();
+    updateDriveUI();
+  } catch (e) {
+    const txt = $("driveStatusText");
+    if (txt) txt.textContent = "Sync unavailable";
+  }
 }
 function stepRest(delta) {
   state.settings.restSeconds = clampRest(state.settings.restSeconds + delta * 5);
@@ -1103,6 +1110,7 @@ const run = {
   onZero: null,
   assets: null,    // Map<phrase, objectURL> — cached ElevenLabs audio for this session
   cueAudio: null,  // currently-playing cue <audio>, so it can be stopped/replaced
+  cuePlaying: false, // a cue asset is sounding now → keep the mic off so it isn't heard
 };
 const exList = () => run.routine.exercises;
 const setCount = () => run.routine.sets;
@@ -1176,6 +1184,9 @@ function renderRest() {
 // Mic on only when voice control is useful — i.e. screens that don't auto-advance.
 function manageRecognition() {
   if (!run.voice || run.paused) { stopRecognition(); return; }
+  // While one of our own cached cues is playing aloud, keep the mic off — otherwise
+  // it hears the cue and the recogniser fights it (mis-triggers / device contention).
+  if (run.cuePlaying) { stopRecognition(); return; }
   const ex = exList()[run.exIdx];
   const screenAutoAdvances =
     run.phase === "rest" ||
@@ -1336,8 +1347,16 @@ function speak(text) {
     try {
       const audio = new Audio(run.assets.get(text));
       run.cueAudio = audio;
-      // If autoplay is blocked (rare on the target installed PWA), fall back to TTS.
-      audio.play().catch(() => { if (run.cueAudio === audio) { run.cueAudio = null; speakTTS(text); } });
+      run.cuePlaying = true; // mic stays off until the cue finishes (see manageRecognition)
+      const finishCue = (fallback) => {
+        if (run.cueAudio !== audio) return; // a newer cue already took over
+        run.cueAudio = null;
+        run.cuePlaying = false;
+        if (fallback) speakTTS(text); // autoplay blocked (rare on the target PWA) → TTS
+        if (!run.paused && !run.finished) manageRecognition(); // bring the mic back if wanted
+      };
+      audio.onended = () => finishCue(false);
+      audio.play().catch(() => finishCue(true));
       return;
     } catch (_) { /* fall through to Web Speech */ }
   }
@@ -1352,7 +1371,8 @@ function speakTTS(text) {
 }
 function cancelSpeech() {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
-  if (run.cueAudio) { try { run.cueAudio.pause(); } catch (_) {} run.cueAudio = null; }
+  if (run.cueAudio) { run.cueAudio.onended = null; try { run.cueAudio.pause(); } catch (_) {} run.cueAudio = null; }
+  run.cuePlaying = false;
 }
 
 let audioCtx = null;
