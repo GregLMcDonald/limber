@@ -1,4 +1,4 @@
-const CACHE = "limber-v6";
+const CACHE = "limber-v7";
 const ASSETS = [
   "./",
   "./index.html",

@@ -80,6 +80,13 @@
         <button id="addExerciseBtn" class="primary">Add exercise</button>
       </div>
       <div class="controls">
+        <button id="elAssetsBtn" class="btn-soft el-assets-btn" type="button">
+          <svg class="beta-flask" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v2h1v4.8l-5.7 9.6A1.6 1.6 0 0 0 5.7 21h12.6a1.6 1.6 0 0 0 1.4-2.6L14 8.8V4h1V2H9zm3 9.5 2.6 4.5H9.4L12 11.5z"/></svg>
+          ElevenLabs assets
+          <span class="beta-tag">Beta</span>
+        </button>
+      </div>
+      <div class="controls">
         <button id="deleteRoutineBtn" class="ghost danger">Delete routine</button>
       </div>
     </section>
@@ -245,6 +252,40 @@
       <div class="modal-actions">
         <button id="exDeleteBtn" class="ghost danger" type="button">Delete</button>
         <button id="exDoneBtn" class="primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───────── ELEVENLABS ASSETS BOTTOM SHEET (Beta) ───────── -->
+  <div id="elAssetsModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="elAssetsTitle">
+      <div class="modal-head">
+        <h2 id="elAssetsTitle" class="modal-title">ElevenLabs assets
+          <span class="beta-tag">
+            <svg class="beta-flask" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 2v2h1v4.8l-5.7 9.6A1.6 1.6 0 0 0 5.7 21h12.6a1.6 1.6 0 0 0 1.4-2.6L14 8.8V4h1V2H9zm3 9.5 2.6 4.5H9.4L12 11.5z"/></svg>
+            Beta
+          </span>
+        </h2>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Close">✕</button>
+      </div>
+
+      <p class="hint">Pre-render this routine's spoken cues with your own ElevenLabs voice. Audio is cached on this device and replayed for free; your key is used once and never stored. Use a TTS-only key with a monthly character cap.</p>
+
+      <div class="set-field">
+        <label class="set-label" for="elApiKey">ElevenLabs API key</label>
+        <input id="elApiKey" class="text-input" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Used once, never saved" />
+      </div>
+
+      <div class="set-field">
+        <label class="set-label" for="elVoiceId">Voice ID</label>
+        <input id="elVoiceId" class="text-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. 21m00Tcm4TlvDq8ikWAM" />
+      </div>
+
+      <p class="el-progress" id="elProgress" hidden></p>
+
+      <div class="modal-actions">
+        <button id="elCancelBtn" class="ghost" type="button">Cancel</button>
+        <button id="elGenerateBtn" class="primary" type="button">Generate</button>
       </div>
     </div>
   </div>

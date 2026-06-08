@@ -73,7 +73,7 @@ function saveState() {
 }
 
 function defaultSettings() {
-  return { restSeconds: 30, voice: false, autoAdvance: true };
+  return { restSeconds: 30, voice: false, autoAdvance: true, voiceId: "" };
 }
 
 function clampInt(v, min, max, fallback) {
@@ -135,6 +135,9 @@ function validateState(input) {
     restSeconds: clampRest(set.restSeconds),
     voice: !!set.voice,
     autoAdvance: set.autoAdvance == null ? true : !!set.autoAdvance,
+    // voiceId is NOT secret (unlike the ElevenLabs API key, which is never
+    // persisted) — it only locates pre-rendered audio assets at playback.
+    voiceId: typeof set.voiceId === "string" ? set.voiceId.trim() : "",
   };
   return { version: 1, routines, log, settings };
 }
@@ -195,7 +198,7 @@ function seededState() {
     version: 1,
     routines: [routine],
     log,
-    settings: { restSeconds: 30, voice: false, autoAdvance: !!legacyAuto },
+    settings: { restSeconds: 30, voice: false, autoAdvance: !!legacyAuto, voiceId: "" },
   };
 }
 function mkEx(name, form, type, value) {
@@ -461,6 +464,60 @@ function stepRest(delta) {
   state.settings.restSeconds = clampRest(state.settings.restSeconds + delta * 5);
   $("restVal").textContent = `${state.settings.restSeconds}s`;
   saveState();
+}
+
+// ───────── ElevenLabs assets sheet (Beta) ─────────
+// elBatch is the live generation handle ({ cancel }) — non-null only while a
+// batch runs, so close/cancel can stop it and the UI can lock the Generate button.
+let elBatch = null;
+function openElAssets() {
+  if (!getRoutine(currentRoutineId)) return;
+  $("elApiKey").value = "";                            // never pre-fill the key
+  $("elVoiceId").value = state.settings.voiceId || ""; // voiceId is not secret
+  const prog = $("elProgress");
+  prog.hidden = true;
+  prog.textContent = "";
+  $("elGenerateBtn").disabled = false;
+  elBatch = null;
+  openModal($("elAssetsModal"));
+}
+async function runElGeneration() {
+  const r = getRoutine(currentRoutineId);
+  if (!r || elBatch) return;
+  // Key lives ONLY in this local for the duration of the batch — never persisted.
+  let apiKey = $("elApiKey").value.trim();
+  const voiceId = $("elVoiceId").value.trim();
+  if (!apiKey || !voiceId) { showToast("Enter your API key and voice ID"); return; }
+  // voiceId is not secret and must persist so playback can locate the assets.
+  if (state.settings.voiceId !== voiceId) { state.settings.voiceId = voiceId; saveState(); }
+
+  elBatch = { cancel: false };
+  $("elGenerateBtn").disabled = true;
+  const prog = $("elProgress");
+  prog.hidden = false;
+  prog.textContent = "Starting…";
+
+  let result;
+  try {
+    result = await elGenerate(
+      r, apiKey, voiceId,
+      (p) => { prog.textContent = `${p.i} / ${p.total} — ${p.cached} cached, ${p.failed} failed`; },
+      () => elBatch.cancel,
+    );
+  } finally {
+    apiKey = null;                  // drop the key reference once the batch is done
+    $("elApiKey").value = "";       // and clear it from the input
+    elBatch = null;
+    $("elGenerateBtn").disabled = false;
+  }
+
+  if (result.cancelled) {
+    prog.textContent = `Cancelled — ${result.generated} generated, ${result.cached} already cached`;
+  } else if (result.networkBlocked && result.generated === 0) {
+    prog.textContent = "Blocked — your browser couldn't reach ElevenLabs directly (CORS or network). Assets weren't generated.";
+  } else {
+    prog.textContent = `Done — ${result.generated} generated, ${result.cached} already cached, ${result.failed} failed`;
+  }
 }
 
 // ───────── modals ─────────
@@ -887,6 +944,147 @@ function clearLog() {
   renderLog();
 }
 
+// ═════════ SPOKEN PHRASES — single source of truth ═════════
+// Every cue the workout speaks is built HERE and nowhere else. Both the live
+// player (speak) and the ElevenLabs asset generator derive their strings from
+// phraseFor(), so the text sent to ElevenLabs is byte-identical to the text
+// looked up at playback — otherwise the hashed cache keys wouldn't match.
+function phraseFor(event) {
+  switch (event.kind) {
+    case "exercise": return `${event.ex.name}. ${measureSpoken(event.ex.measure)}.`;
+    case "rest":     return `Rest. ${event.seconds} seconds.`;
+    case "complete": return "Nice work. Workout complete.";
+    default:         return "";
+  }
+}
+
+// Enumerate every distinct phrase a routine can produce in one session, for
+// pre-rendering and for playback hydration. Rest is only spoken when there's
+// more than one set and a rest is configured (mirrors advance()).
+function routinePhrases(routine) {
+  const set = new Set();
+  routine.exercises.forEach((ex) => set.add(phraseFor({ kind: "exercise", ex })));
+  if (routine.sets > 1 && state.settings.restSeconds > 0) {
+    set.add(phraseFor({ kind: "rest", seconds: state.settings.restSeconds }));
+  }
+  set.add(phraseFor({ kind: "complete" }));
+  return [...set];
+}
+
+// ═════════ ELEVENLABS ASSETS (Beta) — local-only, opt-in ═════════
+// Pre-rendered cue audio lives in its OWN IndexedDB database, keyed by a hash of
+// (text|voiceId|modelId). It is deliberately separate from the localStorage state
+// and is NEVER part of the JSON export or Google Drive backup. The API key is held
+// in a local variable for one batch only and never persisted anywhere.
+const EL_MODEL_ID = "eleven_flash_v2_5"; // cheap, low-latency; fine for short cues
+const EL_DB_NAME = "limber-assets";
+const EL_STORE = "audio";
+
+function elOpenDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(EL_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(EL_STORE)) db.createObjectStore(EL_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+// key = sha256(text + "|" + voiceId + "|" + modelId), hex.
+async function elKey(text, voiceId, modelId) {
+  const bytes = new TextEncoder().encode(`${text}|${voiceId}|${modelId}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function elGet(key) {
+  const db = await elOpenDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(EL_STORE, "readonly").objectStore(EL_STORE).get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+// Presence of a blob at the key IS the success record — no separate ledger.
+async function elHas(key) {
+  const db = await elOpenDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(EL_STORE, "readonly").objectStore(EL_STORE).getKey(key);
+    req.onsuccess = () => resolve(req.result !== undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function elPut(key, blob) {
+  const db = await elOpenDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(EL_STORE, "readwrite");
+    tx.objectStore(EL_STORE).put(blob, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Generate missing assets for `routine` with `apiKey` + `voiceId`. Idempotent:
+// keys already present are skipped (never re-billed). A blob is stored ONLY on a
+// genuine success (200 + non-empty audio body); any failure stores nothing so it
+// can be retried later. `apiKey` stays a local — never persisted or logged.
+async function elGenerate(routine, apiKey, voiceId, onProgress, isCancelled) {
+  const phrases = routinePhrases(routine);
+  const total = phrases.length;
+  let generated = 0, cached = 0, failed = 0, networkBlocked = false, i = 0;
+  for (const text of phrases) {
+    if (isCancelled()) break;
+    i++;
+    const key = await elKey(text, voiceId, EL_MODEL_ID);
+    if (await elHas(key)) {
+      cached++;
+      onProgress({ i, total, generated, cached, failed });
+      continue;
+    }
+    try {
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+        method: "POST",
+        headers: { "xi-api-key": apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, model_id: EL_MODEL_ID }),
+      });
+      if (!res.ok) { failed++; onProgress({ i, total, generated, cached, failed }); continue; }
+      const blob = await res.blob();
+      const ok = blob && blob.size > 0 && (blob.type.startsWith("audio") || blob.type === "");
+      if (!ok) { failed++; onProgress({ i, total, generated, cached, failed }); continue; }
+      await elPut(key, blob); // store NOTHING unless we got here on a real success
+      generated++;
+    } catch (_) {
+      // A direct browser fetch blocked by CORS (or offline) rejects as TypeError.
+      // We can't tell them apart, so flag it and surface a clear message after.
+      failed++;
+      networkBlocked = true;
+    }
+    onProgress({ i, total, generated, cached, failed });
+  }
+  return { generated, cached, failed, networkBlocked, cancelled: isCancelled() };
+}
+
+// Build the session's in-memory phrase→objectURL map from cached assets matching
+// the active voiceId. Keeps speak() synchronous (no per-utterance IDB read).
+async function hydrateAssets(routine) {
+  releaseAssets();
+  const voiceId = (state.settings.voiceId || "").trim();
+  if (!voiceId) return; // no voice configured → pure Web Speech, unchanged
+  const map = new Map();
+  for (const text of routinePhrases(routine)) {
+    try {
+      const blob = await elGet(await elKey(text, voiceId, EL_MODEL_ID));
+      if (blob) map.set(text, URL.createObjectURL(blob));
+    } catch (_) {}
+  }
+  run.assets = map;
+}
+function releaseAssets() {
+  if (!run.assets) return;
+  run.assets.forEach((url) => { try { URL.revokeObjectURL(url); } catch (_) {} });
+  run.assets = null;
+}
+
 // ═════════ WORKOUT RUNTIME ═════════
 const run = {
   routine: null,
@@ -903,11 +1101,13 @@ const run = {
   timerRemaining: 0,
   timerPaused: false,
   onZero: null,
+  assets: null,    // Map<phrase, objectURL> — cached ElevenLabs audio for this session
+  cueAudio: null,  // currently-playing cue <audio>, so it can be stopped/replaced
 };
 const exList = () => run.routine.exercises;
 const setCount = () => run.routine.sets;
 
-function startWorkout(id) {
+async function startWorkout(id) {
   const r = getRoutine(id);
   if (!r || r.exercises.length === 0) return;
   run.routine = r;
@@ -920,8 +1120,9 @@ function startWorkout(id) {
   run.voice = state.settings.voice;
   run.autoAdvance = state.settings.autoAdvance;
   $("pauseOverlay").hidden = true;
-  speak(" "); // prime TTS on the user gesture
+  speak(" "); // prime TTS on the user gesture (synchronous, before any await)
   requestWakeLock();
+  await hydrateAssets(r); // load any cached ElevenLabs audio for the active voice
   show("workout");
   renderExercise();
 }
@@ -952,7 +1153,7 @@ function renderExercise() {
   }
 
   updateProgress();
-  speak(`${ex.name}. ${measureSpoken(ex.measure)}.`);
+  speak(phraseFor({ kind: "exercise", ex }));
   manageRecognition();
 }
 
@@ -968,7 +1169,7 @@ function renderRest() {
 
   startTimer(rest, () => { chime(); advance(); });
   updateProgress();
-  speak(`Rest. ${rest} seconds.`);
+  speak(phraseFor({ kind: "rest", seconds: rest }));
   manageRecognition();
 }
 
@@ -1045,7 +1246,7 @@ function finish() {
   recordWorkout(true);
   // Avoid voice-command trigger words here ("done"/"finished") — if the mic were
   // ever still live it could otherwise hear our own cue and re-trigger advance.
-  speak("Nice work. Workout complete.");
+  speak(phraseFor({ kind: "complete" }));
   $("progressFill").style.width = "100%";
   $("doneStreak").textContent = streakText();
   show("done");
@@ -1083,6 +1284,7 @@ function endWorkout() {
   stopTimer();
   stopRecognition();
   cancelSpeech();
+  releaseAssets();
   recordWorkout(false);
   $("pauseOverlay").hidden = true;
   showHome();
@@ -1125,7 +1327,23 @@ function stopTimer() {
 }
 
 // ───────── Audio cues ─────────
+// speak() upgrades to a cached ElevenLabs asset when one exists for this exact
+// phrase; otherwise it falls back, byte-for-byte unchanged, to Web Speech. With
+// no voiceId / no assets, run.assets is null and this is the original behaviour.
 function speak(text) {
+  if (run.assets && run.assets.has(text)) {
+    cancelSpeech();
+    try {
+      const audio = new Audio(run.assets.get(text));
+      run.cueAudio = audio;
+      // If autoplay is blocked (rare on the target installed PWA), fall back to TTS.
+      audio.play().catch(() => { if (run.cueAudio === audio) { run.cueAudio = null; speakTTS(text); } });
+      return;
+    } catch (_) { /* fall through to Web Speech */ }
+  }
+  speakTTS(text);
+}
+function speakTTS(text) {
   if (!("speechSynthesis" in window)) return;
   cancelSpeech();
   const u = new SpeechSynthesisUtterance(text);
@@ -1134,6 +1352,7 @@ function speak(text) {
 }
 function cancelSpeech() {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (run.cueAudio) { try { run.cueAudio.pause(); } catch (_) {} run.cueAudio = null; }
 }
 
 let audioCtx = null;
@@ -1231,7 +1450,15 @@ $("setsStepper").addEventListener("click", (e) => {
   saveState();
 });
 $("addExerciseBtn").addEventListener("click", () => openExerciseSheet(null));
+$("elAssetsBtn").addEventListener("click", openElAssets);
 $("deleteRoutineBtn").addEventListener("click", deleteRoutine);
+
+// ElevenLabs assets sheet
+$("elGenerateBtn").addEventListener("click", runElGeneration);
+$("elCancelBtn").addEventListener("click", () => {
+  if (elBatch) elBatch.cancel = true;          // stop the running batch
+  else closeModal($("elAssetsModal"));
+});
 
 // Exercise sheet
 $("measureSeg").addEventListener("click", (e) => {
@@ -1278,19 +1505,20 @@ $("driveRestoreBtn").addEventListener("click", manualRestore);
 window.addEventListener("online", () => { if (drive.connected) scheduleDriveBackup(); });
 
 // Modals: close button + backdrop click
+function onModalDismiss(modal) {
+  if (modal === $("exerciseModal")) editing = null;
+  // Stop any in-flight ElevenLabs batch and never leave the key sitting in the DOM.
+  if (modal === $("elAssetsModal")) { if (elBatch) elBatch.cancel = true; $("elApiKey").value = ""; }
+}
 document.querySelectorAll("[data-close-modal]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const modal = btn.closest(".modal");
-    if (modal === $("exerciseModal")) { editing = null; }
-    if (modal) closeModal(modal);
+    if (modal) { onModalDismiss(modal); closeModal(modal); }
   });
 });
 document.querySelectorAll(".modal").forEach((modal) => {
   modal.addEventListener("click", (e) => {
-    if (e.target === modal) {
-      if (modal === $("exerciseModal")) editing = null;
-      closeModal(modal);
-    }
+    if (e.target === modal) { onModalDismiss(modal); closeModal(modal); }
   });
 });
 
@@ -1303,7 +1531,7 @@ $("endBtn").addEventListener("click", endWorkout);
 
 // Done
 $("againBtn").addEventListener("click", () => startWorkout(run.routine ? run.routine.id : currentRoutineId));
-$("homeBtn").addEventListener("click", showHome);
+$("homeBtn").addEventListener("click", () => { releaseAssets(); showHome(); });
 
 // Log
 $("clearLogBtn").addEventListener("click", clearLog);

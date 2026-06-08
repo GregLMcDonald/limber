@@ -510,6 +510,22 @@ button:active { transform: translateY(1px); }
 }
 .btn-soft:disabled { opacity: 0.45; }
 
+/* ───────── ElevenLabs assets (Beta) ───────── */
+.el-assets-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.el-assets-btn .beta-flask { width: 14px; height: 14px; margin: 0; }
+.el-progress {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 14px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ───────── Drive sync status ───────── */
 .beta-tag {
   display: inline-flex;

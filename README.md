@@ -67,6 +67,38 @@ auto-back-up a few seconds later, and you can also **Backup now** or **Restore
 from Drive** manually. With no id entered, the Settings section shows "Not set
 up" and the rest of the app behaves exactly as before.
 
+## ElevenLabs voice assets (Beta)
+
+By default the spoken cues use the browser's built-in speech synthesis (Web
+Speech API) — no setup, works offline, the experience for everyone. As an opt-in
+**Beta** (flask badge in the routine editor → **ElevenLabs assets**) you can
+pre-render a routine's cues with your own [ElevenLabs](https://elevenlabs.io)
+voice for a nicer sound.
+
+How it works and what to know:
+
+- You supply your **own** ElevenLabs API key and a **voice ID**. Open a routine →
+  **Edit** → **ElevenLabs assets**, paste both, and tap **Generate**.
+- The key is held in memory for that one generation batch and **never stored** —
+  not in `localStorage`, not in the export/Drive backup, not in logs. You'll
+  re-enter it each time you generate. Recommendation: create a **TTS-only key with
+  a monthly character cap** so a leaked key can't run up a bill.
+- Generation is **idempotent**: each cue is rendered once and cached locally
+  (IndexedDB). Re-running generation for the same routine and voice makes **zero**
+  ElevenLabs calls — already-cached cues are skipped. Only successful renders are
+  cached, so a failed/quota'd run can be retried later without re-billing the ones
+  that succeeded.
+- At workout time, if a cached asset exists for the active voice it plays;
+  otherwise playback falls back to Web Speech, unchanged. Removing the voice ID
+  (or never setting one) is exactly the original experience.
+- The cached audio is **local to this device** and is deliberately **not** part of
+  the JSON export or Google Drive backup (those stay small and text-only). The
+  voice ID *is* saved in settings (it's not secret) so playback can find the
+  assets; it travels with your backup.
+- ElevenLabs must allow direct browser (CORS) calls for generation to work. If the
+  browser is blocked, the app says so rather than failing silently — generation
+  just won't produce assets and playback keeps using Web Speech.
+
 ## Running locally
 
 Anything that serves static files works. For example:
