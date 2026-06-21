@@ -1,6 +1,6 @@
 # Limber
 
-A tiny PWA that walks you through a 15-minute hip mobility + core routine for happy lower backs.
+A tiny PWA that walks you through a (seeded) 15-minute hip mobility + core routine for happy lower backs. Also supports adding custom routines and import/export via JSON. Export dumps all routines and the full workout log. Import deep merges, does not replace all state.
 
 ## Routine
 
